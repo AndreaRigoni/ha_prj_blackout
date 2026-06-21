@@ -1,0 +1,91 @@
+input_boolean:
+  blackout_shutdown_enabled:
+    name: Blackout Shutdown Enabled
+    icon: mdi:power-plug-off
+    initial: true
+
+input_select:
+  blackout_shutdown_target:
+    name: Blackout Shutdown Target
+    options:
+      - proxmox
+      - pc
+    initial: proxmox
+    icon: mdi:server
+
+group:
+  blackout_watch_devices:
+    name: Blackout Watch Devices
+    entities:
+      # Replace these example entities with the devices that should all go unavailable
+      # during a real blackout, such as Wi-Fi plugs, APs, switches, or NAS devices.
+      - binary_sensor.replace_me_1
+      - binary_sensor.replace_me_2
+
+template:
+  - binary_sensor:
+      - name: Blackout Candidate
+        unique_id: blackout_candidate
+        device_class: problem
+        state: >
+          {% set watched = expand('group.blackout_watch_devices') | map(attribute='entity_id') | list %}
+          {% set unavailable = expand('group.blackout_watch_devices') | selectattr('state', 'eq', 'unavailable') | map(attribute='entity_id') | list %}
+          {{ watched | count > 0 and unavailable | count == watched | count }}
+        attributes:
+          watched_entities: >
+            {{ expand('group.blackout_watch_devices') | map(attribute='entity_id') | list }}
+          unavailable_entities: >
+            {{ expand('group.blackout_watch_devices') | selectattr('state', 'eq', 'unavailable') | map(attribute='entity_id') | list }}
+
+shell_command:
+  blackout_shutdown_pc: !secret blackout_shutdown_pc_command
+  blackout_shutdown_proxmox: !secret blackout_shutdown_proxmox_command
+
+script:
+  blackout_shutdown_pc:
+    alias: Blackout Shutdown PC
+    mode: single
+    sequence:
+      - service: shell_command.blackout_shutdown_pc
+
+  blackout_shutdown_proxmox:
+    alias: Blackout Shutdown Proxmox
+    mode: single
+    sequence:
+      - service: shell_command.blackout_shutdown_proxmox
+
+automation:
+  - id: blackout_detect_and_shutdown
+    alias: Blackout Detect And Shutdown
+    description: Trigger a shutdown action when every watched device is unavailable.
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.blackout_candidate
+        to: "on"
+        for:
+          minutes: 3
+    condition:
+      - condition: state
+        entity_id: input_boolean.blackout_shutdown_enabled
+        state: "on"
+    action:
+      - service: persistent_notification.create
+        data:
+          title: Blackout candidate detected
+          message: >
+            All watched devices have been unavailable for 3 minutes.
+            Shutdown target: {{ states('input_select.blackout_shutdown_target') }}.
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: input_select.blackout_shutdown_target
+                state: proxmox
+            sequence:
+              - service: script.blackout_shutdown_proxmox
+          - conditions:
+              - condition: state
+                entity_id: input_select.blackout_shutdown_target
+                state: pc
+            sequence:
+              - service: script.blackout_shutdown_pc
