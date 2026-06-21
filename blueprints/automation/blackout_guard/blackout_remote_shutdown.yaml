@@ -1,0 +1,121 @@
+blueprint:
+  name: Blackout Guard Remote Shutdown
+  description: >
+    Detect a likely blackout when every selected entity becomes unavailable,
+    wait for a grace period, then execute a remote shutdown over SSH using the
+    Blackout Guard custom integration service.
+  domain: automation
+  input:
+    watched_entities:
+      name: Watched entities
+      description: Entities that should all become unavailable during a blackout.
+      selector:
+        entity:
+          multiple: true
+    outage_duration:
+      name: Outage duration
+      description: How long every watched entity must stay unavailable before shutdown.
+      default:
+        minutes: 3
+      selector:
+        duration:
+    shutdown_host:
+      name: Shutdown host
+      description: Hostname or IP of the remote PC or Proxmox node.
+      selector:
+        text:
+    shutdown_user:
+      name: Shutdown user
+      description: SSH user for the remote system.
+      default: root
+      selector:
+        text:
+    shutdown_command:
+      name: Shutdown command
+      description: >
+        Command to run remotely. Use `shutdown -h now` for a full host shutdown
+        or `qm shutdown <vmid>` to stop a Proxmox VM.
+      default: shutdown -h now
+      selector:
+        text:
+    ssh_key_path:
+      name: SSH private key path
+      description: Path to the private key inside the Home Assistant config directory.
+      default: /config/ssh/id_ed25519
+      selector:
+        text:
+    ssh_port:
+      name: SSH port
+      default: 22
+      selector:
+        number:
+          min: 1
+          max: 65535
+          mode: box
+    connect_timeout:
+      name: SSH connect timeout
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 120
+          mode: box
+    enabled_boolean:
+      name: Optional enable helper
+      description: Leave empty to always allow the automation to run.
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+          multiple: false
+    additional_actions:
+      name: Additional actions
+      description: Optional actions to run before the remote shutdown.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+
+variables:
+  watched_entities: !input watched_entities
+  enabled_boolean: !input enabled_boolean
+  shutdown_host: !input shutdown_host
+  shutdown_user: !input shutdown_user
+  additional_actions: !input additional_actions
+
+trigger:
+  - platform: state
+    entity_id: !input watched_entities
+    to: unavailable
+    for: !input outage_duration
+
+condition:
+  - condition: template
+    value_template: >
+      {{ watched_entities | count > 0 and (expand(watched_entities)
+         | selectattr('state', 'eq', 'unavailable') | list | count) == (watched_entities | count) }}
+  - condition: template
+    value_template: >
+      {{ enabled_boolean == '' or is_state(enabled_boolean, 'on') }}
+
+action:
+  - service: persistent_notification.create
+    data:
+      title: Blackout candidate detected
+      message: >
+        All watched entities have been unavailable for the configured duration.
+        Running remote command on {{ shutdown_user }}@{{ shutdown_host }}.
+  - if:
+      - condition: template
+        value_template: "{{ additional_actions | count > 0 }}"
+    then: !input additional_actions
+  - service: blackout_guard.remote_shutdown
+    data:
+      host: !input shutdown_host
+      user: !input shutdown_user
+      command: !input shutdown_command
+      key_path: !input ssh_key_path
+      port: !input ssh_port
+      connect_timeout: !input connect_timeout

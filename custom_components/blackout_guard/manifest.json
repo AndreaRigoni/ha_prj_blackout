@@ -1,0 +1,10 @@
+{
+  "domain": "blackout_guard",
+  "name": "Blackout Guard",
+  "codeowners": [],
+  "documentation": "https://gitea.mildstone.org/andrea/ha_prj_blackout",
+  "iot_class": "local_push",
+  "loggers": ["custom_components.blackout_guard"],
+  "requirements": [],
+  "version": "0.1.0"
+}

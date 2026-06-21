@@ -1,0 +1,52 @@
+remote_shutdown:
+  name: Remote shutdown
+  description: Execute a remote command over SSH, typically to shut down a PC or Proxmox host.
+  fields:
+    host:
+      name: Host
+      description: Hostname or IP address of the remote system.
+      required: true
+      example: 192.168.1.20
+      selector:
+        text:
+    user:
+      name: User
+      description: SSH user.
+      required: true
+      example: root
+      selector:
+        text:
+    command:
+      name: Command
+      description: Remote command to execute.
+      required: true
+      example: shutdown -h now
+      selector:
+        text:
+    key_path:
+      name: Key path
+      description: Path to the private SSH key on the Home Assistant host.
+      required: false
+      default: /config/ssh/id_ed25519
+      selector:
+        text:
+    port:
+      name: Port
+      description: SSH port.
+      required: false
+      default: 22
+      selector:
+        number:
+          min: 1
+          max: 65535
+          mode: box
+    connect_timeout:
+      name: Connect timeout
+      description: SSH connection timeout in seconds.
+      required: false
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 120
+          mode: box
